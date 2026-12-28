@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HookGuard — Webhook Operations</title><link rel="stylesheet" href="/static/styles.css"></head>
+<body><aside class="sidebar"><div class="brand"><span class="mark">H</span><div>HOOKGUARD<small>WEBHOOK OPERATIONS</small></div></div>
+<nav><a class="active" href="#overview">◫ Overview</a><a href="#deliveries">↗ Deliveries</a><a href="#fixtures">⚡ Demo fixtures</a><a href="#docs">⌘ API reference</a></nav>
+<div class="side-bottom"><span class="dot"></span> Local sandbox <small>v1.0.0</small></div></aside>
+<main><header><div><p class="eyebrow">OPERATIONS / OVERVIEW</p><h1>Webhook control room</h1><p class="sub">Inspect ingestion, delivery health and failure recovery.</p></div><button class="secondary" onclick="refresh()">↻ Refresh</button></header>
+<section class="stats" id="stats"><div class="stat"><label>INGESTED EVENTS</label><strong id="events">—</strong><small>Unique event keys</small></div><div class="stat"><label>DELIVERY ATTEMPTS</label><strong id="attempts">—</strong><small>Recorded HTTP attempts</small></div><div class="stat"><label>DELIVERED</label><strong id="delivered">—</strong><small>Successful deliveries</small></div><div class="stat"><label>DEAD LETTERS</label><strong id="dead">—</strong><small>Require attention</small></div></section>
+<section class="panel" id="fixtures"><div class="section-head"><div><p class="eyebrow">TEST WITHOUT EXTERNAL SETUP</p><h2>Demo fixtures</h2><p class="sub">Trigger known edge cases and inspect the resulting delivery state.</p></div><span class="pill">4 SCENARIOS</span></div>
+<div class="fixtures"><article><span class="fixture-icon">⟳</span><h3>Duplicate Burst</h3><p>Send the same event key five times. Only one event should be queued.</p><button onclick="fixture('duplicate-burst')">Run fixture ↗</button></article>
+<article><span class="fixture-icon">◷</span><h3>Expired Signature</h3><p>Prepare a signed request with an expired timestamp. Expect a 400 rejection.</p><button onclick="fixture('expired-signature')">Run fixture ↗</button></article>
+<article><span class="fixture-icon">⌁</span><h3>Slow 504</h3><p>Make the mock receiver return 504 to exercise retries and DLQ.</p><button onclick="fixture('slow-504')">Run fixture ↗</button></article>
+<article><span class="fixture-icon">{} </span><h3>Malformed JSON</h3><p>Prepare invalid JSON to test boundary validation and rejection.</p><button onclick="fixture('malformed-json')">Run fixture ↗</button></article></div><div id="fixture-result" class="notice hidden"></div></section>
+<section class="panel" id="deliveries"><div class="section-head"><div><p class="eyebrow">EVENT PIPELINE</p><h2>Recent deliveries</h2></div><select id="filter" onchange="loadDeliveries()"><option value="">All states</option><option>queued</option><option>delivering</option><option>retry_wait</option><option>delivered</option><option>dead_letter</option></select></div>
+<div class="table-wrap"><table><thead><tr><th>EVENT</th><th>DESTINATION</th><th>STATE</th><th>ATTEMPTS</th><th>LAST HTTP</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty">Loading deliveries…</td></tr></tbody></table></div></section>
+<section class="panel" id="docs"><div class="section-head"><div><p class="eyebrow">QUICK START</p><h2>Send a signed webhook</h2></div><span class="pill">HMAC-SHA256</span></div><pre><code>POST /api/webhooks
+Content-Type: application/json
+Idempotency-Key: order-123
+X-HookGuard-Timestamp: UNIX_TIMESTAMP
+X-HookGuard-Signature: sha256=HMAC_HEX
+
+{"type":"order.created","order_id":"123"}</code></pre><p class="sub">Signature input: timestamp + "." + raw request body. See README for a copy-paste PowerShell example.</p></section>
+<footer>HOOKGUARD <span>Built for reliability, observability and safe recovery.</span></footer></main>
+<div id="modal" class="modal hidden"><div class="modal-card"><button class="close" onclick="closeModal()">×</button><p class="eyebrow">DELIVERY INSPECTOR</p><h2 id="modal-title">Delivery</h2><div id="modal-body"></div></div></div>
+<div id="toast" class="toast hidden"></div><script src="/static/app.js"></script></body></html>
