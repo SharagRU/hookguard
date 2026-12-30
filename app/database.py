@@ -1,6 +1,6 @@
 import sqlite3
 from contextlib import contextmanager
-from .config import DATABASE_PATH
+from .config import DATABASE_PATH, DATABASE_URL
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -19,9 +19,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
  status TEXT NOT NULL,
  attempts INTEGER NOT NULL DEFAULT 0,
  max_attempts INTEGER NOT NULL,
- next_attempt_at REAL,
+ next_attempt_at DOUBLE PRECISION,
  last_status_code INTEGER,
- latency_ms REAL,
+ latency_ms DOUBLE PRECISION,
  last_error TEXT,
  created_at TEXT NOT NULL,
  updated_at TEXT NOT NULL
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS delivery_attempts (
  delivery_id TEXT NOT NULL REFERENCES deliveries(id),
  attempt_number INTEGER NOT NULL,
  status_code INTEGER,
- latency_ms REAL NOT NULL,
+ latency_ms DOUBLE PRECISION NOT NULL,
  error_category TEXT,
  error_snippet TEXT,
  attempted_at TEXT NOT NULL
@@ -49,12 +49,60 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 """
 
+class ConnectionAdapter:
+    """Keep the project's existing qmark SQL compatible with SQLite and Postgres."""
+    def __init__(self, raw, postgres=False):
+        self.raw = raw
+        self.postgres = postgres
+
+    def execute(self, sql, params=()):
+        if self.postgres:
+            sql = sql.replace("?", "%s")
+        return self.raw.execute(sql, params)
+
+    def executescript(self, script):
+        for statement in script.split(";"):
+            if statement.strip():
+                self.execute(statement)
+
+    def commit(self):
+        self.raw.commit()
+
+    def rollback(self):
+        self.raw.rollback()
+
+    def close(self):
+        self.raw.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if exc_type is None:
+                self.commit()
+            else:
+                self.rollback()
+        finally:
+            self.close()
+        return False
+
 def connect():
-    conn = sqlite3.connect(DATABASE_PATH, timeout=15, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+        raw = psycopg.connect(
+            DATABASE_URL,
+            row_factory=dict_row,
+            connect_timeout=8,
+        )
+        return ConnectionAdapter(raw, postgres=True)
+
+    raw = sqlite3.connect(DATABASE_PATH, timeout=15, check_same_thread=False)
+    raw.row_factory = sqlite3.Row
+    raw.execute("PRAGMA foreign_keys=ON")
+    raw.execute("PRAGMA journal_mode=WAL")
+    return ConnectionAdapter(raw)
 
 def init_db():
     with connect() as conn:
@@ -64,7 +112,8 @@ def init_db():
 def transaction():
     conn = connect()
     try:
-        conn.execute("BEGIN IMMEDIATE")
+        if not DATABASE_URL:
+            conn.execute("BEGIN IMMEDIATE")
         yield conn
         conn.commit()
     except Exception:
